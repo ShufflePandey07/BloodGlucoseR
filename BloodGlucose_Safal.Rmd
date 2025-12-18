@@ -1,0 +1,249 @@
+##-------------------------- BLOOD GLUCOSE MODELLING PROJECT ------------------##
+## ------------------------------ LIBRARIES ---------------------------------- ##
+suppressPackageStartupMessages({
+  library(ggplot2)
+  library(corrplot)
+  library(gridExtra)
+  library(dplyr)
+})
+## ---------------------------- DATA IMPORT ---------------------------------- ##
+message("Loading dataset...")
+dataset <- read.csv("assignment_dataset.csv", stringsAsFactors = FALSE)
+# Ensure correct naming of the target variable (7th column)
+colnames(dataset)[7] <- "bg_plus_1"
+# Basic diagnostics
+message("\nDataset Summary:")
+cat("Total Rows: ", nrow(dataset), "\n\nMissing Values:\n")
+print(colSums(is.na(dataset)))
+## ---------------------------- MISSING DATA --------------------------------- ##
+message("\nHandling Missing Values...")
+# Impute hr_mean with mean
+if(any(is.na(dataset$hr_mean))) {
+  filled <- mean(dataset$hr_mean, na.rm = TRUE)
+  dataset$hr_mean[is.na(dataset$hr_mean)] <- filled
+  cat("hr_mean imputed with mean:", round(filled, 3), "\n")
+}
+# Impute all numeric missing values with variable means
+for(nm in names(dataset)) {
+  if(is.numeric(dataset[[nm]]) && any(is.na(dataset[[nm]]))) {
+    dataset[[nm]][is.na(dataset[[nm]])] <- mean(dataset[[nm]], na.rm = TRUE)
+  }
+}
+cat("\nMissing Values After Imputation:\n")
+print(colSums(is.na(dataset)))
+## ----------------------------- TIME INDEX ---------------------------------- ##
+dataset$time_id <- seq_len(nrow(dataset))
+## ----------------------------- TASK 1 -------------------------------------- ##
+message("\n================ TASK 1: Exploratory Analysis ================\n")
+# --- Time series plots (different colors) ---
+pA <- ggplot(dataset, aes(time_id, bg_mean)) +
+  geom_line(color = "#B22222", li newidth = 0.55) +
+  labs(title = "Trend of BG Mean", x = "Index", y = "BG Mean") +
+  theme_bw()
+pB <- ggplot(dataset, aes(time_id, bg_plus_1)) +
+  geom_line(color = "#1E90FF", linewidth = 0.55) +
+  labs(title = "Future BG (+1hr)", x = "Index", y = "BG +1") +
+  theme_bw()
+pC <- ggplot(dataset, aes(time_id, insulin_sum)) +
+  geom_line(color = "#2E8B57", linewidth = 0.55) +
+  labs(title = "Insulin History", x = "Index", y = "Insulin") +
+  theme_bw()
+pD <- ggplot(dataset, aes(time_id, carbs_sum)) +
+  geom_line(color = "#FF8C00", linewidth = 0.55) +
+  labs(title = "Carb Intake", x = "Index", y = "Carbs") +
+  theme_bw()
+pE <- ggplot(dataset, aes(time_id, hr_mean)) +
+  geom_line(color = "#8B0000", linewidth = 0.55) +
+  labs(title = "Heart Rate Trend", x = "Index", y = "HR") +
+  theme_bw()
+pF <- ggplot(dataset, aes(time_id, steps_sum)) +
+  geom_line(color = "#4B0082", linewidth = 0.55) +
+  labs(title = "Steps (Sum)", x = "Index", y = "Steps") +
+  theme_bw()
+pG <- ggplot(dataset, aes(time_id, cals_sum)) +
+  geom_line(color = "#A0522D", linewidth = 0.55) +
+  labs(title = "Calories Burned", x = "Index", y = "Calories") +
+  theme_bw()
+print(grid.arrange(pA, pB, pC, pD, pE, pF, pG, ncol = 2))
+dev.off()  # Reset graphics device to prevent invalid state error
+# -------------------------- Distribution overview ----------------------------##
+par(mfrow = c(3, 3))
+hist(dataset$bg_mean, col = "#87CEFA", main = "BG Mean", xlab = "")
+hist(dataset$insulin_sum, col = "#98FB98", main = "Insulin Sum", xlab = "")
+hist(dataset$carbs_sum, col = "#FFD700", main = "Carbs Sum", xlab = "")
+hist(dataset$hr_mean, col = "#FFC1C1", main = "HR Mean", xlab = "")
+hist(dataset$steps_sum, col = "#D8BFD8", main = "Steps", xlab = "")
+hist(dataset$cals_sum, col = "#FA8072", main = "Calories", xlab = "")
+hist(dataset$bg_plus_1, col = "#00FFFF", main = "BG +1", xlab = "")
+par(mfrow = c(1, 1))
+# ---------------------------- Correlation matrix -----------------------------##
+cor_vars <- dataset[, c("bg_mean","insulin_sum","carbs_sum","hr_mean","steps_sum","cals_sum","bg_plus_1")]
+C <- cor(cor_vars)
+corrplot(C, method = "color", tl.col = "black", addCoef.col = "black")
+# ----------------------------- Scatter plots ---------------------------------##
+par(mfrow = c(2, 3))
+plot(dataset$bg_mean, dataset$bg_plus_1, pch = 16, col = rgb(0,0,1,0.3),
+     main="BG Mean vs BG+1"); abline(lm(bg_plus_1~bg_mean, dataset), col="red")
+plot(dataset$insulin_sum, dataset$bg_plus_1, pch = 16, col = rgb(0,1,0,0.3),
+     main="Insulin vs BG+1"); abline(lm(bg_plus_1~insulin_sum, dataset), col="red")
+plot(dataset$carbs_sum, dataset$bg_plus_1, pch = 16, col = rgb(1,0.5,0,0.3),
+     main="Carbs vs BG+1"); abline(lm(bg_plus_1~carbs_sum, dataset), col="red")
+plot(dataset$hr_mean, dataset$bg_plus_1, pch = 16, col = rgb(1,0,0,0.3),
+     main="HR vs BG+1"); abline(lm(bg_plus_1~hr_mean, dataset), col="red")
+plot(dataset$steps_sum, dataset$bg_plus_1, pch = 16, col = rgb(0.5,0,0.5,0.3),
+     main="Steps vs BG+1"); abline(lm(bg_plus_1~steps_sum, dataset), col="red")
+plot(dataset$cals_sum, dataset$bg_plus_1, pch = 16, col = rgb(0.4,0.2,0,0.3),
+     main="Calories vs BG+1"); abline(lm(bg_plus_1~cals_sum, dataset), col="red")
+par(mfrow = c(1, 1))
+## ----------------------------- DATA CLEANING ------------------------------- ##
+message("\nCleaning Data...")
+initial_n <- nrow(dataset)
+dataset <- dataset[!duplicated(dataset), ]
+cat("Duplicates Removed:", initial_n - nrow(dataset), "\n")
+dataset <- subset(dataset,
+                  bg_mean >= 0 &
+                  insulin_sum >= 0 &
+                  carbs_sum >= 0 &
+                  hr_mean >= 0 &
+                  steps_sum >= 0 &
+                  cals_sum >= 0 &
+                  bg_plus_1 >= 0)
+## ----------------------------- TASK 2 -------------------------------------- ##
+message("\n================ TASK 2: Regression Modelling ================\n")
+# Rename for modeling consistency
+names(dataset) <- c("x1","x2","x3","x4","x5","x6","y","time_id")
+# Build five candidate nonlinear models
+mod1 <- lm(y ~ I(x1^3) + I(x2^2) + I(x3^2) + x4 + x5 + x6, dataset)
+mod2 <- lm(y ~ I(x1^2) + I(x2^2) + I(x3^3) + x4 + x5 + x6, dataset)
+mod3 <- lm(y ~ x1 + x2 + x3 + I(x4^2) + x5 + I(x6^2), dataset)
+mod4 <- lm(y ~ I(x1^2) + I(x2^2) + I(x3^2) + I(x4^2) + I(x5^2) + I(x6^2), dataset)
+mod5 <- lm(y ~ x1 + x2 + x3 + x4 + x5 + x6 + I(x1*x2) + I(x3*x4) + I(x2*x6), dataset)
+models <- list(mod1, mod2, mod3, mod4, mod5)
+# Display coefficients
+for(i in seq_along(models)) {
+  cat("\nModel", i, "Coefficients:\n")
+  print(coef(models[[i]]))
+}
+## ----- Model evaluation metrics (RSS, LogLik, AIC, BIC) -----
+results <- data.frame(
+  Model = paste0("Model_",1:5),
+  k = NA, RSS = NA, LL = NA, AIC = NA, BIC = NA
+)
+for(i in 1:5) {
+  model <- models[[i]]
+  rss <- sum(residuals(model)^2)
+  k <- length(coef(model))
+  n <- nrow(dataset)
+  sigma2 <- rss/n
+  ll <- -n/2 * (log(2*pi) + log(sigma2) + 1)
+  results$k[i] <- k
+  results$RSS[i] <- rss
+  results$LL[i] <- ll
+  results$AIC[i] <- AIC(model)
+  results$BIC[i] <- BIC(model)
+}
+cat("\nModel Comparison Table:\n")
+print(results)
+best_AIC <- which.min(results$AIC)
+best_BIC <- which.min(results$BIC)
+cat("\nBest by AIC: Model", best_AIC, "\n")
+cat("Best by BIC: Model", best_BIC, "\n")
+best_mod <- models[[best_AIC]]
+## ---------------- Residual Diagnostics ---------------- ##
+message("\nResidual Diagnostics...")
+par(mfrow = c(2, 3))
+for(i in 1:5) {
+  qqnorm(residuals(models[[i]]), main = paste("Q-Q Model", i))
+  qqline(residuals(models[[i]]), col="red")
+}
+par(mfrow = c(1, 1))
+par(mfrow=c(2,2)); plot(best_mod); par(mfrow=c(1,1))
+res_hist <- residuals(best_mod)
+hist(res_hist, breaks = 40, col = "#ADD8E6", main = "Residual Distribution", xlab="Residuals")
+qqnorm(res_hist); qqline(res_hist, col="red")
+cat("\nShapiro-Wilk p-value:", shapiro.test(sample(res_hist, min(5000,length(res_hist))))$p.value, "\n")
+## ----------------------------- TRAIN-TEST SPLIT ---------------------------- ##
+message("\n================ TASK 2.7: Train/Test Evaluation ================\n")
+set.seed(42)
+train_idx <- sample(seq_len(nrow(dataset)), size = floor(0.7*nrow(dataset)))
+train_set <- dataset[train_idx, ]
+test_set <- dataset[-train_idx, ]
+final_fit <- lm(formula(best_mod), data=train_set)
+pred_out <- predict(final_fit, newdata=test_set, interval="confidence")
+rss_test <- sum((test_set$y - pred_out[,1])^2)
+tss_test <- sum((test_set$y - mean(test_set$y))^2)
+r2_test <- 1 - rss_test/tss_test
+rmse_test <- sqrt(mean((test_set$y - pred_out[,1])^2))
+cat("Test RSS:", rss_test, "\n")
+cat("Test R²:", r2_test, "\n")
+cat("Test RMSE:", rmse_test, "\n")
+## ----------------------------- PLOT PREDICTIONS --------------------------- ##
+subset_n <- min(100, nrow(test_set))
+plot_idx <- 1:subset_n
+plot(plot_idx, test_set$y[plot_idx], pch=19, cex=0.7,
+     main="Predicted vs Actual with 95% CI",
+     xlab="Index (subset)", ylab="BG Levels")
+lines(plot_idx, pred_out[plot_idx,"fit"], col="blue", lwd=2)
+lines(plot_idx, pred_out[plot_idx,"lwr"], col="red", lty=2)
+lines(plot_idx, pred_out[plot_idx,"upr"], col="red", lty=2)
+legend("topright", legend=c("Actual","Predicted","95% CI"),
+       col=c("black","blue","red"), pch=c(19,NA,NA), lty=c(NA,1,2))
+## ----------------------------- TASK 3: ABC -------------------------------- ##
+message("\n================ TASK 3: ABC Analysis ================\n")
+coef_vals <- coef(final_fit)
+abs_coef <- abs(coef_vals[-1])
+top2_id <- order(abs_coef, decreasing=TRUE)[1:2]
+param_names <- names(coef_vals[-1])[top2_id]
+param_vals <- coef_vals[-1][top2_id]
+cat("\nParameters selected for ABC:\n")
+print(param_names)
+print(param_vals)
+epsilon <- sum(residuals(best_mod)^2) * 1.05
+sim_N <- 10000
+range1 <- c(param_vals[1]*0.8, param_vals[1]*1.2)
+range2 <- c(param_vals[2]*0.8, param_vals[2]*1.2)
+accepted1 <- c()
+accepted2 <- c()
+base_pred <- predict(best_mod, newdata=dataset)
+message("\nRunning ABC simulations...")
+pb <- txtProgressBar(0, sim_N, style=3)
+extract_term <- function(mod, name, dataObj){
+  var <- gsub("I\\(|\\)|\\^[0-9]", "", name)
+  if(grepl("\\*", name)){
+    # interaction
+    vars <- strsplit(gsub("I\\(|\\)", "", name), "\\*")[[1]]
+    return(dataObj[[vars[1]]] * dataObj[[vars[2]]])
+  } else if(grepl("\\^", name)) {
+    pwr <- as.numeric(gsub(".*\\^", "", name))
+    return(dataObj[[var]]^pwr)
+  }
+  return(dataObj[[var]])
+}
+term1 <- extract_term(best_mod, param_names[1], dataset)
+term2 <- extract_term(best_mod, param_names[2], dataset)
+for(i in 1:sim_N){
+  b1 <- runif(1, range1[1], range1[2])
+  b2 <- runif(1, range2[1], range2[2])
+  delta <- (b1 - param_vals[1]) * term1 +
+           (b2 - param_vals[2]) * term2
+  y_sim <- base_pred + delta
+  rss_sim <- sum((dataset$y - y_sim)^2)
+  if(rss_sim < epsilon){
+    accepted1 <- c(accepted1, b1)
+    accepted2 <- c(accepted2, b2)
+  }
+  if(i %% 50 == 0) setTxtProgressBar(pb, i)
+}
+close(pb)
+cat("\nAccepted ABC samples:", length(accepted1), "\n")
+## Posterior plots
+par(mfrow=c(2,2))
+hist(accepted1, breaks=30, col="#ADD8E6",
+     main=paste("Posterior:", param_names[1]), xlab="")
+hist(accepted2, breaks=30, col="#98FB98",
+     main=paste("Posterior:", param_names[2]), xlab="")
+plot(accepted1, accepted2, pch=16, col=rgb(0,0,1,0.2),
+     main="Joint Posterior", xlab=param_names[1], ylab=param_names[2])
+smoothScatter(accepted1, accepted2, main="Joint Density")
+par(mfrow=c(1,1))
+message("\n======= The End =======")
